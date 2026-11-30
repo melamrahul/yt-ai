@@ -99,11 +99,11 @@
             <div style="background:#1a1a1a;border:1px solid #333;color:#fff;padding:25px;border-radius:12px;width:100%;max-width:400px;text-align:center;">
                 <h3 style="margin-top:0;color:#ffca28;">AdBlocker Detected 🛑</h3>
                 <p style="font-size:14px;color:#aaa;line-height:1.5;margin-bottom:20px;">
-                    We rely on ads to keep this service free. You can continue with your download, but we will have to process it slower to save server costs. <br><br><b>Disable your AdBlocker for this site</b> to get fast, instant processing.
+                    We rely on ads to keep this service free. You can continue with your download, but we will have to process it slower to save server costs. <br><br><b>Disable your AdBlocker for this site</b> to avoid queue & get fast processing.
                 </p>
                 <div style="display:flex;flex-direction:column;gap:10px;">
                     <button id="adblock-wait-btn" style="background:#333;color:#fff;padding:12px;border:1px solid #555;border-radius:6px;font-size:14px;font-weight:bold;cursor:pointer;">
-                        Continue anyway (Wait 15s)
+                        Continue (Wait in 30s Queue)
                     </button>
                     <button id="adblock-close-btn" style="background:none;color:#888;border:none;font-size:12px;cursor:pointer;padding:10px;">
                         Cancel
@@ -168,7 +168,7 @@
             function startCountdown() {
                 var btn = document.getElementById('btn-go');
                 var originalText = btn ? btn.textContent : 'Download';
-                var seconds = 15;
+                var seconds = 30;
                 isCountingDown = true;
 
                 if (btn) {
@@ -199,7 +199,7 @@
                 });
             } else {
                 // Normal 5-second delay
-                setTimeout(executeFetch, 5000);
+                setTimeout(executeFetch, 8000);
             }
         });
     };
