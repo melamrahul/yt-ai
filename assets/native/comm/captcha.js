@@ -1,1 +1,219 @@
-'use strict';(function(){var t='0x4AAAAAAGGfePks0FnUxoL3',w=null,k='',r=!1,v=!1,c=null,b=null,p=null,u=null,l=null;Object.defineProperty(window,'__turnstileToken',{get:function(){return k},configurable:!1});function th(){return document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light'}function be(){b||(b=document.getElementById('btn-go'));if(!b)return;b.disabled=!1;b.style.opacity='1';b.style.cursor='pointer';b.title=''}function sw(){c||(c=document.getElementById('turnstile-container'));l||(l=document.querySelector('.captcha-label'));if(!c)return;c.style.display='flex';if(l)l.style.display='block';v=!0;rt()}function hw(){c||(c=document.getElementById('turnstile-container'));l||(l=document.querySelector('.captcha-label'));if(!c)return;c.style.display='none';if(l)l.style.display='none';v=!1}function sc(){if(typeof window.__startFlow!=='function'){console.error('[captcha] startFlow is not available');return}try{window.__startFlow()}catch(e){console.error('[captcha] startFlow failed:',e)}}function rt(){if(!window.turnstile){setTimeout(rt,120);return}c||(c=document.getElementById('turnstile-container'));if(!c){setTimeout(rt,200);return}if(w!==null||r)return;r=!0;try{w=window.turnstile.render(c,{sitekey:t,theme:th(),callback:function(tok){console.log('[captcha] verification successful');k=tok;be(!0);hw();sc()},'expired-callback':function(){console.warn('[captcha] token expired');k='';be(!1);if(v)sw()},'error-callback':function(err){console.error('[captcha] error:',err);k='';be(!1)}})}catch(e){w=null;console.error('[captcha] render failed:',e)}finally{r=!1}}window.onTurnstileLoaded=function(){console.log('[captcha] Turnstile API loaded')};document.addEventListener('yt-ai:theme-change',function(){if(!window.turnstile)return;if(w!==null){try{window.turnstile.remove(w)}catch(_){}w=null}k='';be(!1);if(v)rt()});document.addEventListener('yt-ai:reset-turnstile',function(){console.log('[captcha] resetting');k='';be(!1);hw();if(w!==null&&window.turnstile){try{window.turnstile.reset(w)}catch(e){console.error('[captcha] reset failed:',e)}}});function od(e){if(k)return;e.preventDefault();e.stopImmediatePropagation();sw()}function op(e){e.preventDefault();e.stopImmediatePropagation();if(!navigator.clipboard||!navigator.clipboard.readText){if(u)u.focus();return}navigator.clipboard.readText().then(function(txt){u||(u=document.getElementById('yt-url'));if(u){u.value=txt;u.dispatchEvent(new Event('input',{bubbles:!0}))}}).catch(function(){if(u)u.focus()})}function oe(e){if(e.key!=='Enter')return;if(k)return;e.preventDefault();e.stopImmediatePropagation();sw()}var of=window.fetch;window.fetch=function(i,init){var url=typeof i==='string'?i:(i&&i.url)||'';var isConv=url.indexOf('/x/a')!==-1;if(!isConv)return of.call(this,i,init);var ui=init||{};if(ui.method&&ui.method.toUpperCase()==='POST'&&ui.body){try{var body=JSON.parse(ui.body);body.turnstile_token=k;ui=Object.assign({},ui,{body:JSON.stringify(body)})}catch(e){console.error('[captcha] token attachment failed:',e)}}return of.call(this,i,ui).then(function(res){return res})};function bind(){b=document.getElementById('btn-go');p=document.getElementById('paste-btn');u=document.getElementById('yt-url');c=document.getElementById('turnstile-container');l=document.querySelector('.captcha-label');if(!b||!p||!c){setTimeout(bind,100);return}c.style.display='none';if(l)l.style.display='none';b.addEventListener('click',od,!0);p.addEventListener('click',op,!0);if(u)u.addEventListener('keydown',oe,!0);console.log('[captcha] initialized')}if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',bind)}else{bind()}})();
+(function () {
+    'use strict';
+
+    var TURNSTILE_SITE_KEY = '0x4AAAAAAGGfePks0FnUxoL3'; // Keep your key
+    var turnstileWidgetId = null;
+    var turnstileToken = '';
+    var pendingAction = null;
+    var isRendering = false;
+    var isAdBlockActive = false;
+    var isCountingDown = false;
+
+    // --- 1. AdBlock Detection ---
+    function detectAdBlock(cb) {
+        let n = 2, done = false;
+        function result(b) {
+            if (done) return;
+            if (b) { done = true; cb(true); }
+            else if (--n === 0) { done = true; cb(false); }
+        }
+        const img = new Image();
+        img.onload = () => result(img.width < 2);
+        img.onerror = () => result(true);
+        img.src = 'https://googleads.g.doubleclick.net/favicon.ico?' + Date.now();
+        
+        fetch('https://pagead2.googlesyndication.com/pagead/show_ads.js', {
+            method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit'
+        }).then(() => result(false), () => result(true));
+        setTimeout(() => { if (!done) { done = true; cb(false); } }, 3000);
+    }
+
+    function setBtnEnabled(enabled) {
+        var btn = document.getElementById('btn-go');
+        if (!btn) return;
+        btn.disabled = !enabled;
+        btn.style.opacity = enabled ? '1' : '0.5';
+        btn.style.cursor = enabled ? 'pointer' : 'not-allowed';
+        btn.title = enabled ? '' : 'Please complete the human verification first';
+    }
+
+    function flushPending() {
+        if (!pendingAction) return;
+        var fn = pendingAction;
+        pendingAction = null;
+        try { fn(); } catch (e) { console.error('Pending action failed:', e); }
+    }
+
+    // --- 2. Turnstile Logic ---
+    function renderTurnstile() {
+        if (!window.turnstile) { setTimeout(renderTurnstile, 100); return; }
+        var el = document.getElementById('turnstile-container');
+        if (!el || turnstileWidgetId !== null || isRendering) return;
+        
+        isRendering = true;
+        try {
+            turnstileWidgetId = window.turnstile.render(el, {
+                sitekey: TURNSTILE_SITE_KEY,
+                theme: 'dark',
+                callback: function (token) {
+                    turnstileToken = token;
+                    setBtnEnabled(true);
+                    flushPending();
+                },
+                'expired-callback': function () {
+                    turnstileToken = '';
+                    setBtnEnabled(false);
+                },
+                'error-callback': function (err) {
+                    turnstileToken = '';
+                    setBtnEnabled(false);
+                    console.error('Turnstile error:', err);
+                }
+            });
+        } catch (e) {
+            turnstileWidgetId = null;
+            console.error('Turnstile rendering failed:', e);
+        } finally {
+            isRendering = false;
+        }
+    }
+
+    window.onTurnstileLoaded = function () { renderTurnstile(); };
+
+    // --- 3. Fetch Interception & Delay Logic ---
+    var originalFetch = window.fetch;
+    window.fetch = function (input, init) {
+        var url = typeof input === 'string' ? input : (input && input.url) || '';
+        if (url.indexOf('/x/a') === -1) return originalFetch.call(this, input, init);
+
+        var self = this;
+        return new Promise(function (resolve, reject) {
+            
+            function executeFetch() {
+                var updatedInit = init;
+                if (updatedInit && updatedInit.method && updatedInit.method.toUpperCase() === 'POST' && updatedInit.body) {
+                    try {
+                        var body = JSON.parse(updatedInit.body);
+                        body.turnstile_token = turnstileToken;
+                        updatedInit = Object.assign({}, updatedInit, { body: JSON.stringify(body) });
+                    } catch (e) {
+                        console.error('Could not attach Turnstile token:', e);
+                    }
+                }
+                
+                // Trigger Ad here if you have a popunder script
+                // if (!isAdBlockActive) { /* trigger popunder */ }
+
+                originalFetch.call(self, input, updatedInit).then(function (response) {
+                    setTimeout(function () {
+                        turnstileToken = '';
+                        setBtnEnabled(false);
+                        if (turnstileWidgetId !== null && window.turnstile) {
+                            try { window.turnstile.reset(turnstileWidgetId); } catch (e) {}
+                        }
+                    }, 100);
+                    resolve(response);
+                }).catch(reject);
+            }
+
+            if (isAdBlockActive) {
+                // 15-second countdown for AdBlock users
+                var btn = document.getElementById('btn-go');
+                var originalText = btn ? btn.textContent : 'Download';
+                var seconds = 15;
+                isCountingDown = true;
+
+                if (btn) {
+                    btn.textContent = 'Wait ' + seconds + 's...';
+                    btn.disabled = true;
+                }
+
+                var countdownInterval = setInterval(function () {
+                    seconds--;
+                    if (btn) btn.textContent = 'Wait ' + seconds + 's...';
+                    
+                    if (seconds <= 0) {
+                        clearInterval(countdownInterval);
+                        isCountingDown = false;
+                        if (btn) {
+                            btn.textContent = originalText;
+                            btn.disabled = false;
+                        }
+                        executeFetch();
+                    }
+                }, 1000);
+
+            } else {
+                // Normal 5-second delay
+                setTimeout(executeFetch, 5000);
+            }
+        });
+    };
+
+    // --- 4. Click Interceptors ---
+    function interceptBtn() {
+        var btn = document.getElementById('btn-go');
+        if (!btn) { setTimeout(interceptBtn, 100); return; }
+        btn.addEventListener('click', function (e) {
+            if (turnstileToken || isCountingDown) return;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            pendingAction = function () { btn.click(); };
+        }, true);
+    }
+
+    function interceptPaste() {
+        var p = document.getElementById('paste-btn');
+        if (!p) { setTimeout(interceptPaste, 100); return; }
+        p.addEventListener('click', function (e) {
+            if (turnstileToken || isCountingDown) return;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            try {
+                if (navigator.clipboard && navigator.clipboard.readText) {
+                    navigator.clipboard.readText().then(function (txt) {
+                        var input = document.getElementById('yt-url');
+                        if (input) { input.value = txt; input.dispatchEvent(new Event('input', { bubbles: true })); }
+                        pendingAction = function () { p.click(); };
+                    }).catch(function () {
+                        pendingAction = function () { p.click(); };
+                    });
+                } else {
+                    pendingAction = function () { p.click(); };
+                }
+            } catch (e) {
+                pendingAction = function () { p.click(); };
+            }
+        }, true);
+    }
+
+    function interceptEnter() {
+        var input = document.getElementById('yt-url');
+        if (!input) { setTimeout(interceptEnter, 100); return; }
+        input.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter' || turnstileToken || isCountingDown) return;
+            e.stopImmediatePropagation();
+            e.preventDefault();
+            pendingAction = function () { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); };
+        }, true);
+    }
+
+    // --- 5. Boot ---
+    function boot() {
+        setBtnEnabled(false);
+        detectAdBlock(function(blocked) {
+            isAdBlockActive = blocked;
+            if (blocked) {
+                console.log('[Ads] AdBlock detected. Polite toll booth active.');
+            }
+        });
+        renderTurnstile();
+        interceptBtn();
+        interceptPaste();
+        interceptEnter();
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+    else boot();
+
+})();
