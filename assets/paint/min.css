@@ -603,3 +603,5 @@ a:hover { text-decoration: underline; }
   .fmt-switch a { padding: 5px 10px; font-size: 0.74rem; }
   .fmt-switch a i { font-size: 0.7rem; }
 }
+
+#turnstile-container,.captcha-label{display:none;}
