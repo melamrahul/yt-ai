@@ -8,6 +8,7 @@
     var isRendering = false;
     var isAdBlockActive = false;
     var isCountingDown = false;
+    var adBlockTracked = false; // Prevent duplicate tracking
 
     // --- 1. AdBlock Detection ---
     function detectAdBlock(cb) {
@@ -82,11 +83,14 @@
 
     // --- 3. The AdBlock Notice UI ---
     function showAdBlockNotice(onProceed) {
-        // Remove existing notice if any
         var existing = document.getElementById('adblock-notice-modal');
         if (existing) existing.remove();
 
-        // Create modal
+        // Track the event in Matomo
+        if (window._paq) {
+            window._paq.push(['trackEvent', 'Monetization', 'AdBlockDetected', 'ModalShown']);
+        }
+
         var modal = document.createElement('div');
         modal.id = 'adblock-notice-modal';
         modal.style = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;';
@@ -111,14 +115,20 @@
 
         // Handle Cancel
         document.getElementById('adblock-close-btn').addEventListener('click', function() {
+            if (window._paq) {
+                window._paq.push(['trackEvent', 'Monetization', 'AdBlockDetected', 'Cancelled']);
+            }
             modal.remove();
             isCountingDown = false;
         });
 
         // Handle Wait
         document.getElementById('adblock-wait-btn').addEventListener('click', function() {
+            if (window._paq) {
+                window._paq.push(['trackEvent', 'Monetization', 'AdBlockDetected', 'ProceededWithDelay']);
+            }
             modal.remove();
-            onProceed(); // Trigger the countdown logic
+            onProceed();
         });
     }
 
@@ -247,8 +257,13 @@
         setBtnEnabled(false);
         detectAdBlock(function(blocked) {
             isAdBlockActive = blocked;
-            if (blocked) {
+            if (blocked && !adBlockTracked) {
+                adBlockTracked = true;
                 console.log('[Ads] AdBlock detected. Polite toll booth active.');
+                // Track initial detection on page load (only once)
+                if (window._paq) {
+                    window._paq.push(['trackEvent', 'Monetization', 'AdBlockDetected', 'PageLoad']);
+                }
             }
         });
         renderTurnstile();
